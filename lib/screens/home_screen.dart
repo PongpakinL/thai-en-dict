@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,26 +16,76 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
+  Timer? _keyboardRetryTimer;
+  bool _wasInitializing = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _wasInitializing = widget.controller.isInitializing;
+    widget.controller.addListener(_onControllerChanged);
+    if (!_wasInitializing) {
+      _focusSearchAndShowKeyboard(withRetry: true);
+    }
+  }
+
+  void _onControllerChanged() {
+    if (_wasInitializing && !widget.controller.isInitializing) {
+      _wasInitializing = false;
+      _focusSearchAndShowKeyboard(withRetry: true);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        !widget.controller.isInitializing &&
+        _isTopRoute()) {
+      _focusSearchAndShowKeyboard(withRetry: true);
+    }
+  }
+
+  bool _isTopRoute() {
+    final route = ModalRoute.of(context);
+    return route == null || route.isCurrent;
+  }
 
   @override
   void dispose() {
+    _keyboardRetryTimer?.cancel();
+    widget.controller.removeListener(_onControllerChanged);
+    WidgetsBinding.instance.removeObserver(this);
     _textController.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
-  void _focusSearchAndShowKeyboard() {
+  void _focusSearchAndShowKeyboard({bool withRetry = false}) {
+    _keyboardRetryTimer?.cancel();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !_isTopRoute()) return;
       _focusNode.requestFocus();
       SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+
+      if (withRetry) {
+        // On fast cold launches (when the offline DB is already unpacked),
+        // Android may ignore TextInput.show before the Activity window gains
+        // focus. Re-requesting shortly after guarantees the keyboard opens.
+        _keyboardRetryTimer = Timer(const Duration(milliseconds: 250), () {
+          if (!mounted || !_isTopRoute()) return;
+          _focusNode.requestFocus();
+          SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+        });
+      }
     });
   }
 
   Future<void> _openMeaning(DictionaryEntry entry) async {
+    _keyboardRetryTimer?.cancel();
     _focusNode.unfocus();
     if (!mounted) return;
     await Navigator.of(context).push(
@@ -45,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (!mounted) return;
-    _focusSearchAndShowKeyboard();
+    _focusSearchAndShowKeyboard(withRetry: true);
   }
 
   Future<void> _handleSuggestionTap(SearchSuggestion suggestion) async {
