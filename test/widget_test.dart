@@ -206,4 +206,30 @@ void main() {
     final cached = await tester.runAsync(() => dbService.lookupExact('neologism'));
     expect(cached, isNull);
   });
+
+  testWidgets('Search field auto-focuses on launch and when returning from MeaningScreen', (tester) async {
+    await tester.pumpWidget(ThaiEnDictApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    // Auto-focused on launch
+    final textField = tester.widget<TextField>(find.byType(TextField));
+    expect(textField.autofocus, isTrue);
+    expect(textField.focusNode!.hasFocus, isTrue);
+
+    // Open MeaningScreen
+    await enterSearchAndWait(tester, 'apple');
+    await tester.tap(find.text('apple').last);
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+    });
+    await tester.pumpAndSettle();
+
+    // Return from MeaningScreen
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Re-focused automatically upon return
+    final returnedField = tester.widget<TextField>(find.byType(TextField));
+    expect(returnedField.focusNode!.hasFocus, isTrue);
+  });
 }

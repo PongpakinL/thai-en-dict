@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/dictionary_entry.dart';
@@ -24,6 +25,14 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  void _focusSearchAndShowKeyboard() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _focusNode.requestFocus();
+      SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+    });
+  }
+
   Future<void> _openMeaning(DictionaryEntry entry) async {
     _focusNode.unfocus();
     if (!mounted) return;
@@ -35,6 +44,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+    if (!mounted) return;
+    _focusSearchAndShowKeyboard();
   }
 
   Future<void> _handleSuggestionTap(SearchSuggestion suggestion) async {
@@ -156,6 +167,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: TextField(
                     controller: _textController,
                     focusNode: _focusNode,
+                    autofocus: true,
                     textInputAction: TextInputAction.search,
                     autocorrect: false,
                     onChanged: ctrl.onQueryChanged,
